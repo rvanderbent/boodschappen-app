@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Boodschappen">
+<title>Boodschappen</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon.png">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f1f5f0;color:#16221a;font:17px system-ui,sans-serif;-webkit-user-select:none;user-select:none}
+main{max-width:500px;margin:auto;padding:calc(env(safe-area-inset-top) + 20px) 20px calc(env(safe-area-inset-bottom) + 24px)}
+h1{margin:0 0 12px;font-size:32px}h2{margin:18px 0 8px;font-size:14px;color:#4f5b52}
+button,input{font:inherit;color:inherit}
+button{border:0;background:none;min-height:44px;min-width:44px;cursor:pointer;touch-action:manipulation}
+input[type=text]{width:100%;height:50px;border:1px solid #b9cdbd;border-radius:12px;padding:0 14px;background:#fff;-webkit-user-select:text;user-select:text}
+.tabs{display:flex;gap:4px;padding:4px;border-radius:14px;background:#dce7dd;margin-bottom:12px}
+.tabs button{flex:1;border-radius:10px}
+.tabs [aria-pressed=true],.main{background:#2f6b42;color:#fff}
+form{display:flex;gap:8px}.main{border-radius:12px;min-height:50px;padding:0 16px}
+.row{display:flex;align-items:center;background:#fff;border-radius:12px;margin-bottom:6px;min-height:50px;padding:0 4px}
+.name{flex:1;display:flex;justify-content:space-between;gap:8px;text-align:left;padding:8px 10px;overflow-wrap:anywhere}
+.name span,.empty{color:#4f5b52}
+.done .name{text-decoration:line-through;color:#5f6b62}
+.check i{display:block;width:24px;height:24px;margin:auto;border:2px solid #2f6b42;border-radius:50%;color:#fff;font:normal 16px/20px system-ui}
+.done .check i{background:#2f6b42}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips button{border:1px solid #b9cdbd;border-radius:22px;background:#fff;padding:0 16px;color:#1d4d2e;-webkit-touch-callout:none}
+.wide{width:100%;margin-top:20px}
+dialog{border:0;border-radius:16px;width:min(340px,90vw);padding:20px;color:#16221a}
+dialog label{display:block;margin:12px 0}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<h1>Boodschappen</h1>
+<div class="tabs"><button id="tThuis">Thuis</button><button id="tWinkel">Winkel</button></div>
+<div id="thuis">
+<form id="add"><input type="text" id="input" placeholder="Voeg item toe…" aria-label="Item toevoegen" autocomplete="off" enterkeyhint="done"><button class="main" aria-label="Toevoegen">+</button></form>
+<div id="sug" class="chips" style="margin-top:8px"></div>
+</div>
+<h2>Op je lijst</h2><div id="list"></div>
+<div id="vaakBox"><h2>Vaak gekocht</h2><div id="vaak" class="chips"></div></div>
+<div id="cartBox"><h2>In je mandje</h2><div id="cart"></div></div>
+<button id="klaar" class="main wide">Klaar met winkelen</button>
+<div id="backup" style="margin-top:32px;text-align:center"><button id="exp">Reservekopie maken</button> <button id="imp">Terugzetten</button><input type="file" id="file" accept=".json,application/json" hidden></div>
+</main>
+<dialog id="dlg"><form method="dialog" style="display:block">
+<strong id="dName"></strong>
+<label>Hoeveelheid<input type="text" id="dQty" placeholder="Bijv. 2 of 500 g"></label>
+<label><input type="checkbox" id="dPin"> Vastzetten bij Vaak gekocht</label>
+<button class="main wide" value="ok">Bewaren</button><button class="wide" value="no" style="margin-top:4px">Annuleren</button>
+</form></dialog>
+<script>
+const $=id=>document.getElementById(id), KEY='boodschappen';
+let data={items:{},scherm:'thuis'}, canSave=true;
+try{const s=localStorage.getItem(KEY);if(s)data=JSON.parse(s)}catch(e){canSave=false;alert('Je lijst kon niet worden geladen. Wijzigingen worden nu niet bewaard.')}
+navigator.storage?.persist?.();
+const all=()=>Object.values(data.items);
+function save(){if(canSave)try{localStorage.setItem(KEY,JSON.stringify(data))}catch(e){alert('Bewaren is mislukt.')}render()}
+function add(text){
+  const naam=text.trim().replace(/\s+/g,' ');if(!naam)return;
+  const k='_'+naam.toLowerCase();
+  const it=data.items[k]||={naam:naam[0].toUpperCase()+naam.slice(1),gekocht:[],vast:false};
+  if(!it.opLijst)Object.assign(it,{opLijst:true,gepakt:false,hoeveel:'',volg:Date.now()});
+  $('input').value='';save();
+}
+function el(tag,text,cls,fn){const e=document.createElement(tag);e.textContent=text||'';if(cls)e.className=cls;if(fn)e.onclick=fn;return e}
+function row(it,shop){
+  const r=el('div','','row'+(shop&&it.gepakt?' done':''));
+  const toggle=()=>{it.gepakt=!it.gepakt;save()};
+  if(shop){const c=el('button','','check',toggle);c.append(el('i',it.gepakt?'✓':''));c.setAttribute('aria-label',it.naam+' afvinken');r.append(c)}
+  const n=el('button','','name',shop?toggle:()=>edit(it));n.append(it.naam,el('span',it.hoeveel));r.append(n);
+  if(!shop){const x=el('button','×','',()=>{it.opLijst=false;save()});x.setAttribute('aria-label',it.naam+' verwijderen');r.append(x)}
+  return r;
+}
+let current;
+function edit(it){current=it;$('dName').textContent=it.naam;$('dQty').value=it.hoeveel;$('dPin').checked=it.vast;$('dlg').returnValue='';$('dlg').showModal()}
+const canPin=it=>it.vast||all().filter(i=>i.vast).length<8||(alert('Je kunt maximaal 8 items vastzetten.'),false);
+$('dlg').onclose=()=>{if($('dlg').returnValue!=='ok')return;current.hoeveel=$('dQty').value.trim();current.vast=$('dPin').checked&&canPin(current);save()};
+function frequent(){
+  const since=Date.now()-183*864e5, recent=i=>i.gekocht.filter(t=>t>since);
+  return all().filter(i=>!i.opLijst&&(i.vast||recent(i).length>=3))
+    .sort((a,b)=>b.vast-a.vast||recent(b).length-recent(a).length||Math.max(0,...b.gekocht)-Math.max(0,...a.gekocht)).slice(0,8);
+}
+function chip(it){
+  let timer,held=false;
+  const b=el('button',(it.vast?'★ ':'+ ')+it.naam,'',()=>{if(!held)add(it.naam)});
+  b.onpointerdown=()=>{held=false;timer=setTimeout(()=>{held=true;if(canPin(it)){it.vast=!it.vast;save()}},600)};
+  b.onpointerup=b.onpointerleave=b.onpointercancel=()=>clearTimeout(timer);
+  return b;
+}
+function suggest(){
+  const q=$('input').value.trim().toLowerCase();
+  const hits=q?all().filter(i=>!i.opLijst&&i.naam.toLowerCase().includes(q))
+    .sort((a,b)=>b.naam.toLowerCase().startsWith(q)-a.naam.toLowerCase().startsWith(q)||b.gekocht.length-a.gekocht.length).slice(0,5):[];
+  $('sug').replaceChildren(...hits.map(i=>el('button',i.naam,'',()=>add(i.naam))));
+}
+function render(){
+  const shop=data.scherm==='winkel';
+  const on=all().filter(i=>i.opLijst).sort((a,b)=>a.volg-b.volg);
+  const open=on.filter(i=>!shop||!i.gepakt), cart=shop?on.filter(i=>i.gepakt):[];
+  $('tThuis').setAttribute('aria-pressed',!shop);$('tWinkel').setAttribute('aria-pressed',shop);
+  $('thuis').hidden=$('backup').hidden=shop;
+  $('list').replaceChildren(...open.map(i=>row(i,shop)));
+  if(!open.length)$('list').append(el('p',on.length?'Alles zit in je mandje.':'Je lijst is leeg. Voeg thuis iets toe.','empty'));
+  const f=shop?[]:frequent();$('vaakBox').hidden=!f.length;$('vaak').replaceChildren(...f.map(chip));
+  $('cartBox').hidden=$('klaar').hidden=!cart.length;$('cart').replaceChildren(...cart.map(i=>row(i,true)));
+  suggest();
+}
+$('add').onsubmit=e=>{e.preventDefault();add($('input').value)};
+$('input').oninput=suggest;
+$('tThuis').onclick=()=>{data.scherm='thuis';save()};
+$('tWinkel').onclick=()=>{data.scherm='winkel';save()};
+$('klaar').onclick=()=>{for(const i of all())if(i.opLijst&&i.gepakt){i.gekocht.push(Date.now());i.opLijst=i.gepakt=false}data.scherm='thuis';save()};
+$('exp').onclick=async()=>{
+  const f=new File([JSON.stringify(data)],'boodschappen-reservekopie.json',{type:'application/json'});
+  if(navigator.canShare?.({files:[f]}))return navigator.share({files:[f]}).catch(()=>{});
+  const a=el('a');a.href=URL.createObjectURL(f);a.download=f.name;a.click();
+};
+$('imp').onclick=()=>$('file').click();
+$('file').onchange=async()=>{
+  try{const d=JSON.parse(await $('file').files[0].text());
+    if(!d.items||!Object.values(d.items).every(i=>i.naam&&Array.isArray(i.gekocht)))throw 0;
+    if(confirm('Je huidige lijst en geschiedenis vervangen?')){data=d;canSave=true;save()}
+  }catch(e){alert('Dit is geen geldige reservekopie.')}
+  $('file').value='';
+};
+render();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>

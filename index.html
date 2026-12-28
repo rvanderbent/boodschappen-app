@@ -101,7 +101,7 @@ function suggest(){
 }
 function render(){
   const shop=data.scherm==='winkel';
-  const on=all().filter(i=>i.opLijst).sort((a,b)=>a.volg-b.volg);
+  const on=all().filter(i=>i.opLijst).sort((a,b)=>b.volg-a.volg);
   const open=on.filter(i=>!shop||!i.gepakt), cart=shop?on.filter(i=>i.gepakt):[];
   $('tThuis').setAttribute('aria-pressed',!shop);$('tWinkel').setAttribute('aria-pressed',shop);
   $('thuis').hidden=$('backup').hidden=shop;
